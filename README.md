@@ -31,12 +31,24 @@ Choose the right model for your application.
 | Chatterbox [(Tips and Tricks)](#original-chatterbox-tips)                                                       | 500M | English | CFG & Exaggeration tuning                               | General zero-shot TTS with creative controls | [Demo](https://huggingface.co/spaces/ResembleAI/Chatterbox)              | [Listen](https://resemble-ai.github.io/chatterbox_demopage/) |
 
 ## Installation
+
+### Prerequisites
+- **Python 3.10+** (developed and tested on Python 3.11)
+- **pip** package manager
+- **CUDA GPU** recommended for best performance (CPU and macOS MPS also supported)
+
+### Option 1: Install from PyPI
 ```shell
 pip install chatterbox-tts
 ```
 
-Alternatively, you can install from source:
+### Option 2: Install from source (editable/development mode)
 ```shell
+# (Optional) Create a virtual environment
+python3.11 -m venv chatterbox_env
+source chatterbox_env/bin/activate
+
+# Or use conda:
 # conda create -yn chatterbox python=3.11
 # conda activate chatterbox
 
@@ -44,9 +56,78 @@ git clone https://github.com/resemble-ai/chatterbox.git
 cd chatterbox
 pip install -e .
 ```
-We developed and tested Chatterbox on Python 3.11 on Debian 11 OS; the versions of the dependencies are pinned in `pyproject.toml` to ensure consistency. You can modify the code or dependencies in this installation mode.
+Dependency versions are pinned in `pyproject.toml` for consistency. You can modify code or dependencies in editable install mode.
 
-## Usage
+### Activating the Python Virtual Environment
+
+Each time you open a new terminal and want to use Chatterbox, you need to activate the virtual environment first.
+
+**Linux / macOS:**
+```shell
+source /home/bc/Documents/projects/chatterbox/chatterbox_env/bin/activate
+```
+
+**Windows (Command Prompt):**
+```shell
+chatterbox_env\Scripts\activate.bat
+```
+
+**Windows (PowerShell):**
+```shell
+chatterbox_env\Scripts\Activate.ps1
+```
+
+When the environment is active, you'll see `(chatterbox_env)` at the beginning of your terminal prompt. To deactivate and return to your normal shell, run:
+```shell
+deactivate
+```
+
+---
+
+## Quick Start: Gradio Web GUIs
+
+The easiest way to use Chatterbox is through the included Gradio web interfaces. From the repo root directory:
+
+### Chatterbox-Turbo TTS (Recommended)
+
+## cd into 'repo' first, then:
+
+```shell
+python gradio_tts_turbo_app.py
+```
+Opens a web UI at `http://localhost:7860` (a shareable public link is also printed to the console). Features:
+- Text input with **paralinguistic tag** buttons (`[laugh]`, `[chuckle]`, `[cough]`, `[sigh]`, etc.) — click to insert at cursor
+- Upload or record a **reference audio clip** for zero-shot voice cloning
+- Advanced options: temperature, top-p, top-k, repetition penalty, seed, loudness normalization
+
+### Original Chatterbox TTS
+```shell
+python gradio_tts_app.py
+```
+Opens a web UI with controls for:
+- Text input (max 300 chars)
+- Reference audio upload/recording for voice cloning
+- **Exaggeration** slider (0.25–2.0, neutral = 0.5) for expressiveness
+- **CFG/Pace** slider for pacing control
+- Advanced: temperature, seed, min_p, top_p, repetition penalty
+
+### Multilingual TTS
+```shell
+python multilingual_app.py
+```
+Supports **23 languages** with per-language default sample prompts and reference audio. See [Supported Languages](#supported-languages) below.
+
+### Voice Conversion
+```shell
+python gradio_vc_app.py
+```
+Upload an input audio file and a target voice audio file — the model converts the input to match the target voice.
+
+---
+
+## Python API Usage
+
+You can also use Chatterbox directly in Python scripts.
 
 ##### Chatterbox-Turbo
 
@@ -55,50 +136,88 @@ import torchaudio as ta
 import torch
 from chatterbox.tts_turbo import ChatterboxTurboTTS
 
-# Load the Turbo model
+# Load the Turbo model (use "cuda", "cpu", or "mps" for Mac)
 model = ChatterboxTurboTTS.from_pretrained(device="cuda")
 
 # Generate with Paralinguistic Tags
 text = "Hi there, Sarah here from MochaFone calling you back [chuckle], have you got one minute to chat about the billing issue?"
 
-# Generate audio (requires a reference clip for voice cloning)
+# Generate audio (optionally pass a ~10s reference clip for voice cloning)
 wav = model.generate(text, audio_prompt_path="your_10s_ref_clip.wav")
 
 ta.save("test-turbo.wav", wav, model.sr)
 ```
 
-##### Chatterbox and Chatterbox-Multilingual
+Supported paralinguistic tags: `[clear throat]`, `[sigh]`, `[shush]`, `[cough]`, `[groan]`, `[sniff]`, `[gasp]`, `[chuckle]`, `[laugh]`
+
+##### Chatterbox (Original English)
 
 ```python
-
 import torchaudio as ta
 from chatterbox.tts import ChatterboxTTS
-from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 
-# English example
 model = ChatterboxTTS.from_pretrained(device="cuda")
 
 text = "Ezreal and Jinx teamed up with Ahri, Yasuo, and Teemo to take down the enemy's Nexus in an epic late-game pentakill."
 wav = model.generate(text)
 ta.save("test-english.wav", wav, model.sr)
 
-# Multilingual examples
-multilingual_model = ChatterboxMultilingualTTS.from_pretrained(device=device)
+# Voice cloning with a reference audio file
+wav = model.generate(text, audio_prompt_path="YOUR_FILE.wav")
+ta.save("test-cloned.wav", wav, model.sr)
+
+# Adjust expressiveness and pacing
+wav = model.generate(text, exaggeration=0.7, cfg_weight=0.3)
+ta.save("test-expressive.wav", wav, model.sr)
+```
+
+##### Chatterbox-Multilingual
+
+```python
+import torchaudio as ta
+from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+
+multilingual_model = ChatterboxMultilingualTTS.from_pretrained(device="cuda")
 
 french_text = "Bonjour, comment ça va? Ceci est le modèle de synthèse vocale multilingue Chatterbox, il prend en charge 23 langues."
 wav_french = multilingual_model.generate(french_text, language_id="fr")
-ta.save("test-french.wav", wav_french, model.sr)
+ta.save("test-french.wav", wav_french, multilingual_model.sr)
 
 chinese_text = "你好，今天天气真不错，希望你有一个愉快的周末。"
 wav_chinese = multilingual_model.generate(chinese_text, language_id="zh")
-ta.save("test-chinese.wav", wav_chinese, model.sr)
-
-# If you want to synthesize with a different voice, specify the audio prompt
-AUDIO_PROMPT_PATH = "YOUR_FILE.wav"
-wav = model.generate(text, audio_prompt_path=AUDIO_PROMPT_PATH)
-ta.save("test-2.wav", wav, model.sr)
+ta.save("test-chinese.wav", wav_chinese, multilingual_model.sr)
 ```
-See `example_tts.py` and `example_vc.py` for more examples.
+
+##### Voice Conversion
+
+```python
+from chatterbox.vc import ChatterboxVC
+
+model = ChatterboxVC.from_pretrained(device="cuda")
+wav = model.generate(audio="input.wav", target_voice_path="target_voice.wav")
+
+import torchaudio as ta
+ta.save("converted.wav", wav, model.sr)
+```
+
+##### macOS (Apple Silicon) Support
+
+For Mac M1/M2/M3/M4, use `"mps"` as the device:
+```python
+model = ChatterboxTTS.from_pretrained(device="mps")
+```
+See `example_for_mac.py` for a full example with the necessary `torch.load` patch.
+
+---
+
+## Example Scripts
+
+| Script | Description |
+|--------|-------------|
+| `example_tts.py` | Basic TTS and multilingual generation |
+| `example_tts_turbo.py` | Turbo model with paralinguistic tags |
+| `example_vc.py` | Voice conversion between two audio files |
+| `example_for_mac.py` | TTS on macOS with MPS device support |
 
 ## Supported Languages
 Arabic (ar) • Danish (da) • German (de) • Greek (el) • English (en) • Spanish (es) • Finnish (fi) • French (fr) • Hebrew (he) • Hindi (hi) • Italian (it) • Japanese (ja) • Korean (ko) • Malay (ms) • Dutch (nl) • Norwegian (no) • Polish (pl) • Portuguese (pt) • Russian (ru) • Swedish (sv) • Swahili (sw) • Turkish (tr) • Chinese (zh)
